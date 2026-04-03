@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>AI Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<script src="script.js"></script>
+<body>
+
+<h2>AI Chat</h2>
+
+<input id="msg" placeholder="Ask something"><br><br>
+<input id="apiKey" placeholder="API KEY"><br><br>
+
+<button onclick="chat()" class="btn">Send</button>
+
+<div id="chatBox"></div>
+
+<script>
+async function chat(){
+  let msg = document.getElementById("msg").value;
+  let key = document.getElementById("apiKey").value;
+
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${key}`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      contents:[{parts:[{text:msg}]}]
+    })
+  });
+
+  const data = await res.json();
+  let reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+  document.getElementById("chatBox").innerHTML += `<p>You: ${msg}</p><p>AI: ${reply}</p>`;
+}
+</script>
+
+</body>
+</html>

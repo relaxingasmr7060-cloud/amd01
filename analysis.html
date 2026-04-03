@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Clinic Assistant – Smart Symptom Analyzer</title>
+  <meta name="description" content="AI-powered clinic assistant for analyzing patient symptoms and providing preliminary medical guidance using Google Gemini." />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    // Extend Tailwind theme
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { inter: ['Inter', 'sans-serif'] },
+          colors: {
+            dark: {
+              900: '#0a0a0f',
+              800: '#111118',
+              700: '#1a1a26',
+              600: '#22222f',
+              500: '#2e2e3e',
+            },
+            accent: {
+              blue:   '#4f8ef7',
+              purple: '#9b59f7',
+              teal:   '#00d4aa',
+            }
+          },
+          animation: {
+            'pulse-slow': 'pulse 2.5s cubic-bezier(0.4,0,0.6,1) infinite',
+            'fade-in':    'fadeIn 0.4s ease-out forwards',
+            'slide-up':   'slideUp 0.4s ease-out forwards',
+          },
+          keyframes: {
+            fadeIn:  { '0%': { opacity: '0' },              '100%': { opacity: '1' } },
+            slideUp: { '0%': { opacity: '0', transform: 'translateY(20px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* ── Base ─────────────────────────────────────────── */
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #0a0a0f;
+      min-height: 100vh;
+    }
+
+    /* ── Animated gradient background ──────────────────── */
+    .bg-gradient-mesh {
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%,  rgba(79,142,247,.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 80%,  rgba(155,89,247,.10) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 40% at 50% 50%,  rgba(0,212,170,.07)  0%, transparent 60%),
+        #0a0a0f;
+    }
+
+    /* ── Glass card ─────────────────────────────────────── */
+    .glass {
+      background: rgba(17,17,24,.85);
+      border: 1px solid rgba(255,255,255,.07);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+    }
+
+    /* ── Input / Textarea focus ring ────────────────────── */
+    .input-field {
+      background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.10);
+      color: #e2e8f0;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .input-field:focus {
+      outline: none;
+      border-color: #4f8ef7;
+      box-shadow: 0 0 0 3px rgba(79,142,247,.18);
+    }
+    .input-field::placeholder { color: rgba(148,163,184,.5); }
+
+    /* ── Buttons ────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+      font-weight: 600; border-radius: .6rem; cursor: pointer;
+      transition: transform .15s, box-shadow .15s, opacity .15s;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none !important; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #4f8ef7, #9b59f7);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(79,142,247,.35);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 6px 28px rgba(79,142,247,.55); transform: translateY(-1px); }
+
+    .btn-ghost {
+      background: rgba(255,255,255,.06);
+      color: #94a3b8;
+      border: 1px solid rgba(255,255,255,.09);
+    }
+    .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,.10); color: #e2e8f0; }
+
+    .btn-demo-normal   { background: rgba(0,212,170,.12); color:#00d4aa; border:1px solid rgba(0,212,170,.25); }
+    .btn-demo-normal:hover   { background: rgba(0,212,170,.22); }
+    .btn-demo-critical { background: rgba(239,68,68,.12);  color:#f87171; border:1px solid rgba(239,68,68,.25); }
+    .btn-demo-critical:hover { background: rgba(239,68,68,.22); }
+
+    /* ── Severity badge ─────────────────────────────────── */
+    .badge-high   { background: rgba(239,68,68,.18);   color:#f87171; border:1px solid rgba(239,68,68,.35); }
+    .badge-medium { background: rgba(234,179,8,.15);   color:#fbbf24; border:1px solid rgba(234,179,8,.30); }
+    .badge-low    { background: rgba(34,197,94,.14);   color:#4ade80; border:1px solid rgba(34,197,94,.30); }
+    .badge        { display:inline-block; padding:.2rem .75rem; border-radius:999px; font-size:.78rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+
+    /* ── Result section cards ────────────────────────────── */
+    .result-section {
+      background: rgba(255,255,255,.03);
+      border: 1px solid rgba(255,255,255,.07);
+      border-radius: .75rem;
+      padding: 1rem 1.25rem;
+      animation: slideUp .35s ease-out forwards;
+    }
+
+    /* ── Urgency banner ─────────────────────────────────── */
+    .urgency-high {
+      background: rgba(239,68,68,.15);
+      border: 1px solid rgba(239,68,68,.4);
+      animation: pulse-slow 2.5s infinite;
+    }
+
+    /* ── History pill ───────────────────────────────────── */
+    .history-pill {
+      cursor: pointer;
+      background: rgba(79,142,247,.08);
+      border: 1px solid rgba(79,142,247,.2);
+      color: #93c5fd;
+      border-radius: .5rem;
+      padding: .35rem .75rem;
+      font-size: .8rem;
+      transition: background .15s;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history-pill:hover { background: rgba(79,142,247,.18); }
+
+    /* ── Loading spinner ────────────────────────────────── */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2.5px solid rgba(255,255,255,.25);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Scrollbar ──────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 3px; }
+
+    /* ── Copy toast ─────────────────────────────────────── */
+    #copyToast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem;
+      background: #22222f; border: 1px solid rgba(0,212,170,.4);
+      color: #00d4aa; padding: .6rem 1.2rem; border-radius: .6rem;
+      font-size: .85rem; font-weight: 600;
+      opacity: 0; pointer-events: none;
+      transition: opacity .25s;
+      z-index: 999;
+    }
+    #copyToast.show { opacity: 1; }
+  </style>
+</head>
+<script src="script.js"></script>
+
+<body class="bg-gradient-mesh text-slate-200 min-h-screen">
+
+  <!-- ════════════════════════════════════════════════════
+       COPY TOAST
+  ════════════════════════════════════════════════════ -->
+  <div id="copyToast">✅ Copied to clipboard!</div>
+
+  <!-- ════════════════════════════════════════════════════
+       HEADER
+  ════════════════════════════════════════════════════ -->
+  <header class="w-full py-5 px-6 flex items-center justify-between glass border-b border-white/[.06] sticky top-0 z-50">
+    <div class="flex items-center gap-3">
+      <!-- Heartbeat icon -->
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
+        <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base font-bold text-white leading-tight">AI Clinic Assistant</h1>
+        <p class="text-xs text-slate-500 leading-none">Powered by Google Gemini</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse-slow"></span>
+      <span class="text-xs text-slate-400 hidden sm:inline">Online</span>
+    </div>
+  </header>
+
+  <!-- ════════════════════════════════════════════════════
+       MAIN CONTENT
+  ════════════════════════════════════════════════════ -->
+  <main class="max-w-3xl mx-auto px-4 py-8 space-y-6">
+
+    <!-- ── Disclaimer Banner ──────────────────────────── -->
+    <div class="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-amber-300 text-sm">
+      <span class="text-lg leading-none mt-px">⚠️</span>
+      <span><strong>Medical Disclaimer:</strong> This tool is NOT a medical diagnosis. Always consult a licensed doctor for professional medical advice, diagnosis, or treatment.</span>
+    </div>
+
+    <!-- ── Input Card ─────────────────────────────────── -->
+    <div class="glass rounded-2xl p-6 space-y-5 shadow-2xl">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="text-xl">🩺</span>
+        <h2 class="text-lg font-bold text-white">Patient Symptom Analysis</h2>
+      </div>
+
+      <!-- Patient Name (optional) -->
+      <div>
+        <label for="patientName" class="block text-sm font-medium text-slate-400 mb-1.5">
+          Patient Name <span class="text-slate-600">(optional)</span>
+        </label>
+        <input
+          id="patientName"
+          type="text"
+          placeholder="e.g. John Doe"
+          class="input-field w-full rounded-xl px-4 py-2.5 text-sm"
+        />
+      </div>
+
+      <!-- Symptoms Textarea -->
+      <div>
+        <label for="symptoms" class="block text-sm font-medium text-slate-400 mb-1.5">
+          Symptoms <span class="text-red-400">*</span>
+        </label>
+        <textarea
+          id="symptoms"
+          rows="5"
+          placeholder="Describe the patient's symptoms in detail…&#10;e.g. fever for 3 days, headache, mild cough, no appetite"
+          class="input-field w-full rounded-xl px-4 py-3 text-sm resize-none leading-relaxed"
+        ></textarea>
+        <p id="charCount" class="text-xs text-slate-600 mt-1 text-right">0 characters</p>
+      </div>
+
+      <!-- API Key -->
+      <div>
+        <label for="apiKey" class="block text-sm font-medium text-slate-400 mb-1.5">
+          Gemini API Key
+        </label>
+        <input
+          id="apiKey"
+          type="password"
+          placeholder="AIzaSyAAxM3oSU4eN_uTRxv8nCUKs9XSjq4hSv4"
+          class="input-field w-full rounded-xl px-4 py-2.5 text-sm font-mono"
+        />
+        <p class="text-xs text-slate-600 mt-1">
+          Get yours at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-blue-400 hover:underline">aistudio.google.com</a>
+        </p>
+      </div>
+
+      <!-- Action Buttons Row -->
+      <div class="flex flex-wrap gap-2.5 pt-1">
+        <button id="analyzeBtn" class="btn btn-primary px-5 py-2.5 text-sm flex-1 sm:flex-none">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+          </svg>
+          Analyze
+        </button>
+        <button id="clearBtn" class="btn btn-ghost px-4 py-2.5 text-sm">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          Clear
+        </button>
+        <button id="demoNormalBtn" class="btn btn-demo-normal px-4 py-2.5 text-sm">
+          💊 Normal Case
+        </button>
+        <button id="demoCriticalBtn" class="btn btn-demo-critical px-4 py-2.5 text-sm">
+          🚨 Critical Case
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Loading State ──────────────────────────────── -->
+    <div id="loadingState" class="hidden glass rounded-2xl p-8 text-center space-y-4">
+      <div class="flex justify-center">
+        <div class="w-12 h-12 rounded-full border-2 border-purple-500/30 border-t-purple-400 animate-spin"></div>
+      </div>
+      <div>
+        <p class="text-white font-semibold text-base">Analyzing symptoms…</p>
+        <p class="text-slate-500 text-sm mt-1">AI is reviewing the patient data</p>
+      </div>
+      <div class="flex justify-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-blue-500 animate-bounce" style="animation-delay:0s"></span>
+        <span class="w-2 h-2 rounded-full bg-purple-500 animate-bounce" style="animation-delay:.15s"></span>
+        <span class="w-2 h-2 rounded-full bg-teal-400 animate-bounce" style="animation-delay:.3s"></span>
+      </div>
+    </div>
+
+    <!-- ── Urgency Banner ─────────────────────────────── -->
+    <div id="urgencyBanner" class="hidden urgency-high rounded-xl px-5 py-3.5 flex items-center gap-3">
+      <span class="text-2xl">🚨</span>
+      <div>
+        <p class="text-red-400 font-bold">URGENT – Critical Symptoms Detected</p>
+        <p class="text-red-300/80 text-sm">High-risk keywords identified. Immediate medical attention may be required.</p>
+      </div>
+    </div>
+
+    <!-- ── Results Card ───────────────────────────────── -->
+    <div id="resultsCard" class="hidden glass rounded-2xl p-6 space-y-5 shadow-2xl animate-fade-in">
+
+      <!-- Results Header -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🧠</span>
+          <h2 class="text-lg font-bold text-white">Analysis Results</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="severityBadge" class="badge"></span>
+          <button id="copyBtn" class="btn btn-ghost px-3 py-1.5 text-xs">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Copy
+          </button>
+        </div>
+      </div>
+
+      <!-- Patient tag (if name given) -->
+      <div id="patientTag" class="hidden text-xs text-slate-500 border-b border-white/[.05] pb-3">
+        <span class="text-slate-400 font-medium">Patient:</span> <span id="patientTagName" class="text-slate-300"></span>
+      </div>
+
+      <!-- Conditions -->
+      <div class="result-section">
+        <p class="text-xs font-semibold text-blue-400 uppercase tracking-widest mb-2">🧠 Possible Conditions</p>
+        <div id="conditionText" class="text-sm text-slate-300 leading-relaxed"></div>
+      </div>
+
+      <!-- Severity -->
+      <div class="result-section">
+        <p class="text-xs font-semibold text-purple-400 uppercase tracking-widest mb-2">⚠️ Severity Assessment</p>
+        <div id="severityText" class="text-sm text-slate-300 leading-relaxed"></div>
+      </div>
+
+      <!-- Action Plan -->
+      <div class="result-section">
+        <p class="text-xs font-semibold text-teal-400 uppercase tracking-widest mb-2">📋 Action Plan</p>
+        <div id="actionText" class="text-sm text-slate-300 leading-relaxed"></div>
+      </div>
+
+      <!-- Urgent Care -->
+      <div class="result-section" id="urgentSection">
+        <p class="text-xs font-semibold text-red-400 uppercase tracking-widest mb-2">🚑 When To Seek Urgent Care</p>
+        <div id="urgentText" class="text-sm text-slate-300 leading-relaxed"></div>
+      </div>
+
+      <!-- Timestamp -->
+      <p id="timestamp" class="text-xs text-slate-600 text-right pt-1"></p>
+    </div>
+
+    <!-- ── History ─────────────────────────────────────── -->
+    <div id="historySection" class="hidden glass rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🕐</span>
+          <h3 class="text-sm font-semibold text-slate-400">Recent Inputs</h3>
+        </div>
+        <button id="clearHistoryBtn" class="text-xs text-slate-600 hover:text-red-400 transition-colors">Clear history</button>
+      </div>
+      <div id="historyList" class="flex flex-wrap gap-2"></div>
+    </div>
+
+  </main>
+
+  <!-- ════════════════════════════════════════════════════
+       FOOTER
+  ════════════════════════════════════════════════════ -->
+  <footer class="text-center py-6 text-xs text-slate-700 px-4">
+    AI Clinic Assistant • Not a substitute for professional medical diagnosis • For demo purposes only
+  </footer>
+
+  <!-- ════════════════════════════════════════════════════
+       JAVASCRIPT
+  ════════════════════════════════════════════════════ -->
+  <script>
+    /* ─────────────────────────────────────────────────
+       CONSTANTS
+    ───────────────────────────────────────────────── */
+    // Model priority list – tries each in order on quota errors
+    const GEMINI_MODELS = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro'];
+    const GEMINI_URL = (key, model) =>
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+
+    // Keywords that trigger HIGH urgency
+    const CRITICAL_KEYWORDS = [
+      'chest pain', 'chest tightness', 'breathing difficulty', 'difficulty breathing',
+      'short of breath', 'shortness of breath', 'unconscious', 'unresponsive',
+      'bleeding', 'heavy bleeding', 'stroke', 'seizure', 'seizures',
+      'heart attack', 'fainted', 'fainting', 'cannot breathe', "can't breathe",
+      'crushing pain', 'coughing blood', 'blood in stool', 'severe allergic',
+      'anaphylaxis', 'paralysis', 'sudden numbness'
+    ];
+
+    const HISTORY_KEY = 'clinicAssistant_history';
+    const MAX_HISTORY = 3;
+
+    /* ─────────────────────────────────────────────────
+       DOM REFERENCES
+    ───────────────────────────────────────────────── */
+    const $ = id => document.getElementById(id);
+    const symptomsEl       = $('symptoms');
+    const patientNameEl    = $('patientName');
+    const apiKeyEl         = $('apiKey');
+    const analyzeBtn       = $('analyzeBtn');
+    const clearBtn         = $('clearBtn');
+    const demoNormalBtn    = $('demoNormalBtn');
+    const demoCriticalBtn  = $('demoCriticalBtn');
+    const loadingState     = $('loadingState');
+    const urgencyBanner    = $('urgencyBanner');
+    const resultsCard      = $('resultsCard');
+    const severityBadge    = $('severityBadge');
+    const copyBtn          = $('copyBtn');
+    const patientTag       = $('patientTag');
+    const patientTagName   = $('patientTagName');
+    const conditionText    = $('conditionText');
+    const severityText     = $('severityText');
+    const actionText       = $('actionText');
+    const urgentText       = $('urgentText');
+    const timestampEl      = $('timestamp');
+    const historySection   = $('historySection');
+    const historyList      = $('historyList');
+    const clearHistoryBtn  = $('clearHistoryBtn');
+    const charCount        = $('charCount');
+    const copyToast        = $('copyToast');
+
+    /* ─────────────────────────────────────────────────
+       UTILITIES
+    ───────────────────────────────────────────────── */
+
+    /** Show a brief toast notification */
+    function showToast(msg = '✅ Copied!') {
+      copyToast.textContent = msg;
+      copyToast.classList.add('show');
+      setTimeout(() => copyToast.classList.remove('show'), 2500);
+    }
+
+    /** Detect urgency from symptom text */
+    function detectUrgency(text) {
+      const lower = text.toLowerCase();
+      return CRITICAL_KEYWORDS.some(k => lower.includes(k)) ? 'HIGH' : 'NORMAL';
+    }
+
+    /** Build the AI prompt */
+    function buildPrompt(symptoms, urgency, patientName) {
+      const patientLabel = patientName ? `Patient: ${patientName}\n` : '';
+      const urgencyNote  = urgency === 'HIGH'
+        ? '⚠️ ALERT: Critical keywords detected. This may be a HIGH-urgency situation.\n\n'
+        : '';
+
+      return `You are a medical assistant (not a doctor).
+${urgencyNote}${patientLabel}Symptoms: ${symptoms}
+
+Urgency level (auto-detected): ${urgency}
+
+Analyze the patient's symptoms and provide the following. Use plain text only — NO markdown, no asterisks, no bold:
+
+1. POSSIBLE CONDITIONS
+List 2-4 likely conditions with a brief description.
+
+2. SEVERITY
+State Low, Medium, or High with a one-sentence justification.
+
+3. ACTION PLAN
+Give 3-5 concise recommended next steps.
+
+4. WHEN TO SEEK URGENT CARE
+Describe specific warning signs that require immediate emergency attention.
+
+Keep it concise, clear, and accessible to a non-specialist. Do not use ** or * for formatting.`;
+    }
+
+    /** Parse raw Gemini text into sections */
+    function parseResponse(raw) {
+      const sections = {
+        conditions: '',
+        severity:   '',
+        action:     '',
+        urgent:     '',
+        rawSeverity: 'MEDIUM'
+      };
+
+      // Extract each section by label
+      const extract = (label, endLabel) => {
+        const re = new RegExp(`${label}[\\s\\S]*?(?=${endLabel}|$)`, 'i');
+        const m  = raw.match(re);
+        if (!m) return '';
+        return m[0].replace(new RegExp(label, 'i'), '').trim();
+      };
+
+      sections.conditions = extract('1\\.\\s*POSSIBLE CONDITIONS', '2\\.\\s*SEVERITY');
+      sections.severity   = extract('2\\.\\s*SEVERITY',            '3\\.\\s*ACTION PLAN');
+      sections.action     = extract('3\\.\\s*ACTION PLAN',         '4\\.\\s*WHEN TO SEEK URGENT CARE');
+      sections.urgent     = extract('4\\.\\s*WHEN TO SEEK URGENT CARE', '$$$NOEND$$$');
+
+      // Fallback: show raw if parsing failed
+      if (!sections.conditions && !sections.action) {
+        sections.conditions = raw;
+      }
+
+      // Detect numeric severity
+      const sevText = (sections.severity + sections.conditions + raw).toLowerCase();
+      if (sevText.includes('high') || sevText.includes('critical') || sevText.includes('severe')) {
+        sections.rawSeverity = 'HIGH';
+      } else if (sevText.includes('low') || sevText.includes('mild') || sevText.includes('minor')) {
+        sections.rawSeverity = 'LOW';
+      } else {
+        sections.rawSeverity = 'MEDIUM';
+      }
+
+      return sections;
+    }
+
+    /** Convert plain text to HTML lines */
+    function toHtml(text) {
+      return text
+        .split('\n')
+        .filter(l => l.trim())
+        .map(l => `<p class="mb-1">${l.replace(/- /g, '• ')}</p>`)
+        .join('');
+    }
+
+    /* ─────────────────────────────────────────────────
+       HISTORY (localStorage)
+    ───────────────────────────────────────────────── */
+
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
+      catch { return []; }
+    }
+
+    function saveToHistory(text) {
+      let hist = loadHistory();
+      // Remove duplicates, prepend new
+      hist = hist.filter(h => h !== text);
+      hist.unshift(text);
+      hist = hist.slice(0, MAX_HISTORY);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const hist = loadHistory();
+      if (!hist.length) { historySection.classList.add('hidden'); return; }
+      historySection.classList.remove('hidden');
+      historyList.innerHTML = '';
+      hist.forEach(h => {
+        const pill = document.createElement('button');
+        pill.className = 'history-pill';
+        pill.title = h;
+        pill.textContent = h.length > 60 ? h.slice(0, 57) + '…' : h;
+        pill.addEventListener('click', () => { symptomsEl.value = h; updateCharCount(); });
+        historyList.appendChild(pill);
+      });
+    }
+
+    clearHistoryBtn.addEventListener('click', () => {
+      localStorage.removeItem(HISTORY_KEY);
+      renderHistory();
+    });
+
+    /* ─────────────────────────────────────────────────
+       CHAR COUNT
+    ───────────────────────────────────────────────── */
+    function updateCharCount() {
+      const n = symptomsEl.value.length;
+      charCount.textContent = `${n} character${n !== 1 ? 's' : ''}`;
+    }
+    symptomsEl.addEventListener('input', updateCharCount);
+
+    /* ─────────────────────────────────────────────────
+       DEMO BUTTONS
+    ───────────────────────────────────────────────── */
+    demoNormalBtn.addEventListener('click', () => {
+      patientNameEl.value = 'Jane Smith';
+      symptomsEl.value    = 'Fever for 3 days (38.5°C), mild headache, dry cough, runny nose, and loss of appetite. No chest pain or breathing difficulty.';
+      updateCharCount();
+    });
+
+    demoCriticalBtn.addEventListener('click', () => {
+      patientNameEl.value = 'Robert Brown';
+      symptomsEl.value    = 'Sudden chest pain radiating to the left arm, severe difficulty breathing, excessive sweating, dizziness, and nausea for the past 20 minutes.';
+      updateCharCount();
+    });
+
+    /* ─────────────────────────────────────────────────
+       CLEAR BUTTON
+    ───────────────────────────────────────────────── */
+    clearBtn.addEventListener('click', () => {
+      symptomsEl.value    = '';
+      patientNameEl.value = '';
+      updateCharCount();
+      hideResults();
+    });
+
+    function hideResults() {
+      resultsCard.classList.add('hidden');
+      urgencyBanner.classList.add('hidden');
+    }
+
+    /* ─────────────────────────────────────────────────
+       COPY BUTTON
+    ───────────────────────────────────────────────── */
+    copyBtn.addEventListener('click', () => {
+      const text = [
+        patientTagName.textContent ? `Patient: ${patientTagName.textContent}` : '',
+        '--- POSSIBLE CONDITIONS ---', conditionText.innerText,
+        '--- SEVERITY ---',            severityText.innerText,
+        '--- ACTION PLAN ---',         actionText.innerText,
+        '--- URGENT CARE ---',         urgentText.innerText,
+        '',
+        '⚠️ This is not a medical diagnosis. Consult a real doctor.'
+      ].filter(Boolean).join('\n');
+
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('✅ Copied to clipboard!'))
+        .catch(() => showToast('❌ Copy failed – try again'));
+    });
+
+    /* ─────────────────────────────────────────────────
+       DISPLAY RESULTS
+    ───────────────────────────────────────────────── */
+    function displayResults(sections, urgency, patientName) {
+      // Severity badge
+      const sv = sections.rawSeverity;
+      severityBadge.textContent = sv === 'HIGH' ? '🔴 High' : sv === 'LOW' ? '🟢 Low' : '🟡 Medium';
+      severityBadge.className   = 'badge ' + (sv === 'HIGH' ? 'badge-high' : sv === 'LOW' ? 'badge-low' : 'badge-medium');
+
+      // Patient tag
+      if (patientName) {
+        patientTagName.textContent = patientName;
+        patientTag.classList.remove('hidden');
+      } else {
+        patientTag.classList.add('hidden');
+      }
+
+      // Populate sections
+      conditionText.innerHTML = toHtml(sections.conditions || 'No data');
+      severityText.innerHTML  = toHtml(sections.severity   || 'No data');
+      actionText.innerHTML    = toHtml(sections.action     || 'No data');
+      urgentText.innerHTML    = toHtml(sections.urgent     || 'No data');
+
+      // Timestamp
+      timestampEl.textContent = `Generated: ${new Date().toLocaleString()}`;
+
+      // Show / hide urgency banner
+      if (urgency === 'HIGH') {
+        urgencyBanner.classList.remove('hidden');
+      } else {
+        urgencyBanner.classList.add('hidden');
+      }
+
+      // Show results
+      resultsCard.classList.remove('hidden');
+      resultsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    /* ─────────────────────────────────────────────────
+       MAIN ANALYZE FUNCTION
+    ───────────────────────────────────────────────── */
+    async function analyze() {
+      const symptoms   = symptomsEl.value.trim();
+      const patientName = patientNameEl.value.trim();
+      const apiKey     = apiKeyEl.value.trim();
+
+      // ── Validation ──────────────────────────────────
+      if (!symptoms) {
+        symptomsEl.focus();
+        symptomsEl.style.border = '1px solid rgba(239,68,68,.6)';
+        showToast('⚠️ Please enter patient symptoms first.');
+        setTimeout(() => { symptomsEl.style.border = ''; }, 2000);
+        return;
+      }
+
+      if (!apiKey || apiKey === 'PASTE_YOUR_GEMINI_API_KEY') {
+        apiKeyEl.focus();
+        showToast('🔑 Please enter your Gemini API key.');
+        return;
+      }
+
+      // ── Pre-processing: urgency detection ───────────
+      const urgency = detectUrgency(symptoms);
+
+      // ── Save to history ──────────────────────────────
+      saveToHistory(symptoms);
+
+      // ── UI: show loading ─────────────────────────────
+      hideResults();
+      loadingState.classList.remove('hidden');
+      analyzeBtn.disabled = true;
+      analyzeBtn.innerHTML = `<div class="spinner"></div> Analyzing…`;
+
+      try {
+        // ── Build prompt ─────────────────────────────
+        const prompt = buildPrompt(symptoms, urgency, patientName);
+
+        // ── Call Gemini API (try each model until one works) ─────
+        let data = null;
+        let lastErr = null;
+        for (const model of GEMINI_MODELS) {
+          try {
+            const response = await fetch(GEMINI_URL(apiKey, model), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.4, maxOutputTokens: 1024 }
+              })
+            });
+            if (response.status === 429) {
+              // Quota exceeded – try next model
+              lastErr = new Error(`Quota exceeded for ${model}`);
+              continue;
+            }
+            if (!response.ok) {
+              const errBody = await response.json().catch(() => ({}));
+              throw new Error(errBody?.error?.message || `API error: ${response.status}`);
+            }
+            data = await response.json();
+            break; // success
+          } catch (e) {
+            if (e.message.startsWith('Quota exceeded')) { lastErr = e; continue; }
+            throw e;
+          }
+        }
+        if (!data) throw lastErr || new Error('All models quota-exceeded. Try again later.');
+
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!rawText) throw new Error('Empty response from Gemini API');
+
+        // ── Parse & display ──────────────────────────
+        const sections = parseResponse(rawText);
+        displayResults(sections, urgency, patientName);
+
+      } catch (err) {
+        console.error('Analyze error:', err);
+        showToast(`❌ ${err.message || 'An error occurred. Check your API key.'}`);
+      } finally {
+        // ── UI: hide loading, restore button ────────
+        loadingState.classList.add('hidden');
+        analyzeBtn.disabled = false;
+        analyzeBtn.innerHTML = `
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+          </svg>
+          Analyze`;
+      }
+    }
+
+    /* ─────────────────────────────────────────────────
+       EVENT LISTENERS
+    ───────────────────────────────────────────────── */
+    analyzeBtn.addEventListener('click', analyze);
+
+    // Allow Ctrl+Enter to trigger analysis
+    symptomsEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyze();
+    });
+
+    /* ─────────────────────────────────────────────────
+       INIT
+    ───────────────────────────────────────────────── */
+    renderHistory();
+
+  </script>
+</body>
+</html>

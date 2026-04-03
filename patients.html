@@ -1,0 +1,14 @@
+<h2>Patients</h2>
+
+<ul id="list"></ul>
+
+<input id="name" placeholder="Patient Name">
+<button onclick="add()">Add</button>
+
+<script>
+function add(){
+  let name = document.getElementById("name").value;
+  let list = document.getElementById("list");
+  list.innerHTML += `<li>${name}</li>`;
+}
+</script>
